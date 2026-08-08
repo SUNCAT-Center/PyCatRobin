@@ -745,11 +745,15 @@ def _calculate_target(
         # This method definition was kept for backward compatibility with older code.
         target = _calculate_corrected_final_value(tos, col_val, t_final=35)
 
+    elif method == 'retention ratio':
+        # calculate retention ratio: value(t_final)/value(t_initial).
+        # similar concept to 'normalized final value' but with more accurate name. It uses different initial/final time
+        # points. the calculation of initial value has been upgraded compared to 'normalized final value'.
+        target = _calculate_retention_ratio(tos, col_val, t_initial=2.55, t_final=46)
+
     elif method == 'relative degradation':
-        # calculate relative degradation: 1 - value(t_final)/value(t_initial).
-        # different initial/final time points. the calculation of initial value has been upgraded compared to
-        # normalized final value.
-        target = _calculate_relative_degradation(tos, col_val, t_initial=2.55, t_final=46)
+        # calculate relative degradation: 1 - retention ratio = 1 - value(t_final)/value(t_initial).
+        target = 1 - _calculate_retention_ratio(tos, col_val, t_initial=2.55, t_final=46)
 
     elif method == 'interpolated final value':
         # calculate interpolated final value: the same with 'corrected final value' but with more intuitive name and
@@ -1125,9 +1129,9 @@ def _calculate_normalized_final_value(tos, col_val, t_initial=0, t_final=35, ax=
 
     return final_val / initial_val
 
-def _calculate_relative_degradation(tos, col_val, t_initial=0, t_final=35, ax=None):
+def _calculate_retention_ratio(tos, col_val, t_initial=0, t_final=35, ax=None):
     """
-    Calculate relative degradation. = 1 - value(t_final) / value(t_initial).
+    Calculate relative degradation. = value(t_final) / value(t_initial).
     This function uses different initial/final time points compared to `_calculate_normalized_final_value`.
     Particularly, the calculation of initial value has been modified to accommodate both interpolation and extrapolation.
 
@@ -1139,7 +1143,7 @@ def _calculate_relative_degradation(tos, col_val, t_initial=0, t_final=35, ax=No
         ax (plt.Axes, optional): Matplotlib Axes object for verification plotting. Defaults to None.
 
     Returns:
-        float: relative amount of degradation from initial value.
+        float: performance retention ratio, calculated as value(t_final) / value(t_initial).
     """
 
     def linear_func(x, x1, x2, y1, y2):
@@ -1200,7 +1204,6 @@ def _calculate_relative_degradation(tos, col_val, t_initial=0, t_final=35, ax=No
             col_val.iloc[final_index_f]
         )
 
-
         ax.plot(tos, col_val, marker='o', linestyle='-') # original data
         ax.plot(x_plot_i, y_plot_i, label='Linear Fit (Initial Slope)', linestyle='--')
         ax.plot(x_plot_f, y_plot_f, label='Linear Fit (Final Slope)', linestyle='--')
@@ -1211,7 +1214,7 @@ def _calculate_relative_degradation(tos, col_val, t_initial=0, t_final=35, ax=No
         )
         ax.legend()
 
-    return 1 - (final_val / initial_val)
+    return final_val / initial_val
 
 def _calculate_corrected_final_value(tos, col_val, t_final=35):
     """
