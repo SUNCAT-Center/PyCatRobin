@@ -731,6 +731,10 @@ def _calculate_target(
         target = _calculate_deactivation_constant(
             tos, col_val, initial_index, final_index, adjacency_slope, where='overall'
         )
+
+    # Below: target metrics for high-throughput reactor with sequential GC injections ---------------------------------
+    # (asynchronous logging across reactor channels).
+
     elif method == 'normalized final value':
         # calculate normalized final value: value(t_final) / value(t_initial); inter/extrapolation may be needed.
         # This method definition was kept for backward compatibility with older code.
@@ -741,10 +745,11 @@ def _calculate_target(
         # This method definition was kept for backward compatibility with older code.
         target = _calculate_corrected_final_value(tos, col_val, t_final=35)
 
-    elif method == 'extent of degradation':
-        # calculate extent of degradation: the same with 'normalized final value' but with more intuitive name and
-        # different initial/final time points. the calculation of initial value has been upgraded.
-        target = _calculate_extent_of_degradation(tos, col_val, t_initial=2.55, t_final=46)
+    elif method == 'relative degradation':
+        # calculate relative degradation: 1 - value(t_final)/value(t_initial).
+        # different initial/final time points. the calculation of initial value has been upgraded compared to
+        # normalized final value.
+        target = _calculate_relative_degradation(tos, col_val, t_initial=2.55, t_final=46)
 
     elif method == 'interpolated final value':
         # calculate interpolated final value: the same with 'corrected final value' but with more intuitive name and
@@ -1120,13 +1125,11 @@ def _calculate_normalized_final_value(tos, col_val, t_initial=0, t_final=35, ax=
 
     return final_val / initial_val
 
-def _calculate_extent_of_degradation(tos, col_val, t_initial=0, t_final=35, ax=None):
+def _calculate_relative_degradation(tos, col_val, t_initial=0, t_final=35, ax=None):
     """
-    Calculate extent of degradation. Similar to _calculate_normalized_final_value.
-    This function uses more intuitive name and different initial/final time points compared to
-    `_calculate_normalized_final_value`. Particularly, the calculation of initial value has been modified to
-     accommodate both interpolation and extrapolation.
-    value(t_final) / value(t_initial)
+    Calculate relative degradation. = 1 - value(t_final) / value(t_initial).
+    This function uses different initial/final time points compared to `_calculate_normalized_final_value`.
+    Particularly, the calculation of initial value has been modified to accommodate both interpolation and extrapolation.
 
     Args:
         tos (pd.Series): Time on stream series.
@@ -1136,7 +1139,7 @@ def _calculate_extent_of_degradation(tos, col_val, t_initial=0, t_final=35, ax=N
         ax (plt.Axes, optional): Matplotlib Axes object for verification plotting. Defaults to None.
 
     Returns:
-        float: Normalized final value.
+        float: relative amount of degradation from initial value.
     """
 
     def linear_func(x, x1, x2, y1, y2):
@@ -1208,7 +1211,7 @@ def _calculate_extent_of_degradation(tos, col_val, t_initial=0, t_final=35, ax=N
         )
         ax.legend()
 
-    return final_val / initial_val
+    return 1 - (final_val / initial_val)
 
 def _calculate_corrected_final_value(tos, col_val, t_final=35):
     """
