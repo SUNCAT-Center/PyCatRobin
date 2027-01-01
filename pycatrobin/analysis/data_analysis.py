@@ -437,13 +437,14 @@ class DataAnalysis:
             self,
             properties: list[str] = None, methods: list[str] = None,
             vmax: float = None, vmin: float = None, cmap: str = 'Reds',
-            which_to_plot: str = 'snr', # 'snr', 'std_dev', or 'std_dev_mean_normalized'
-            snr_type: str = 'std_dev', # 'std_dev', 'range', or 'mu_sigma'; used only if `which_to_plot` is 'snr'
+            which_to_plot: str = 'snr', # 'snr' or 'std_dev'
+            snr_type: str = 'std_dev', # 'std_dev', 'range', 'mu_sigma', or 'mu_sigma_std'; used only if `which_to_plot` is 'snr'
+            std_type: str = 'std_dev_max', # 'std_dev_max', 'std_dev_mean_normalized', or 'std_dev_std_normalized'; used only if `which_to_plot` is 'std_dev'
             save_fig: bool = False, # whether to save the figure or not
             prefix: str = None # prefix for the saved figure name; used only if `save_fig` is True
             ) -> pd.DataFrame:
         """
-        Plot the heatmap of the signal-to-noise ratio (SNR) of the target values.
+        Plot the heatmap of the signal-to-noise ratio (SNR) or the variability of the target values.
 
         Args:
             properties (list(str)): The list of properties to plot.
@@ -451,8 +452,9 @@ class DataAnalysis:
             vmax (float): The maximum value of the colorbar.
             vmin (float): The minimum value of the colorbar.
             cmap (str): The colormap to use for the heatmap.
-            which_to_plot (str): The type of data to plot. Options are 'snr', 'std_dev', or 'std_dev_mean_normalized'. If 'snr', plot the signal-to-noise ratio; if 'std_dev', plot the maximum of standard deviations over replicate groups; if 'std_dev_mean_normalized', plot the maximum of normalized standard deviations over replicate groups.
-            snr_type (str): The type of signal-to-noise ratio (SNR) to use for comparison. Either 'std_dev', 'range', or 'mu_sigma'. Used only if `which_to_plot` is 'snr'.
+            which_to_plot (str): The type of data to plot. Either 'snr' or 'std_dev'. If 'snr', plot the signal-to-noise ratio (see `snr_type`); if 'std_dev', plot the (normalized) variability over replicate groups (see `std_type`).
+            snr_type (str): The type of signal-to-noise ratio (SNR) to use for comparison. Either 'std_dev', 'range', 'mu_sigma' (|mean_i(mu_i)| / mean_i(sigma_i)), or 'mu_sigma_std' (std_i(mu_i) / mean_i(sigma_i)). Used only if `which_to_plot` is 'snr'.
+            std_type (str): The type of variability to plot. Either 'std_dev_max' (max_i(sigma_i)), 'std_dev_mean_normalized' (max_i(sigma_i) / mean_k(|y_k|)), or 'std_dev_std_normalized' (max_i(sigma_i) / std_i(mu_i)). Used only if `which_to_plot` is 'std_dev'.
             save_fig (bool): If True, save the figure; otherwise, show the figure.
             prefix (str): The prefix for the saved figure name. Used only if `save_fig` is True.
 
@@ -492,14 +494,19 @@ class DataAnalysis:
         for prop in properties:
             for method in methods:
                 if which_to_plot == 'std_dev':
-                    column = f'{prop}_{method}_std'
-                    val = self.df_stat[self.df_stat['GroupID'] != 'total'][column].max()
-                elif which_to_plot == 'std_dev_mean_normalized':
-                    column = f'{prop}_{method}_std'
-                    column_list = f'{prop}_{method}_list'
-                    total_array = np.array(self.df_stat[self.df_stat['GroupID'] == 'total'][column_list].values[0])
-                    val = self.df_stat[self.df_stat['GroupID'] != 'total'][column].max() / \
-                          np.absolute(total_array).mean()
+                    column_mean = f'{prop}_{method}_mean'
+                    column_std = f'{prop}_{method}_std'
+                    df_groups = self.df_stat[self.df_stat['GroupID'] != 'total']
+                    if std_type == 'std_dev_max':  # max_i(sigma_i)
+                        val = df_groups[column_std].max()
+                    elif std_type == 'std_dev_mean_normalized':  # NV = max_i(sigma_i) / mean_k(|y_k|)
+                        column_list = f'{prop}_{method}_list'
+                        total_array = np.array(self.df_stat[self.df_stat['GroupID'] == 'total'][column_list].values[0])
+                        val = df_groups[column_std].max() / np.absolute(total_array).mean()
+                    elif std_type == 'std_dev_std_normalized':  # NV^SD = max_i(sigma_i) / std_i(mu_i); excludes the total group
+                        val = df_groups[column_std].max() / df_groups[column_mean].std()
+                    else:
+                        raise ValueError("std_type must be either 'std_dev_max', 'std_dev_mean_normalized', or 'std_dev_std_normalized'.")
                 elif which_to_plot == 'snr':
                     if snr_type == 'std_dev':
                         column = f'{prop}_{method}_std'
@@ -514,8 +521,15 @@ class DataAnalysis:
                         column_std = f'{prop}_{method}_std'
                         val = abs(self.df_stat[self.df_stat['GroupID'] != 'total'][column_mean].mean()) / \
                               self.df_stat[self.df_stat['GroupID'] != 'total'][column_std].mean()
+                    elif snr_type == 'mu_sigma_std':  # SNR^SD = std_i(mu_i) / mean_i(sigma_i); excludes the total group
+                        column_mean = f'{prop}_{method}_mean'
+                        column_std = f'{prop}_{method}_std'
+                        df_groups = self.df_stat[self.df_stat['GroupID'] != 'total']
+                        val = df_groups[column_mean].std() / df_groups[column_std].mean()
                     else:
-                        raise ValueError("snr_type must be either 'std_dev', 'range', or mu_sigma.")
+                        raise ValueError("snr_type must be either 'std_dev', 'range', mu_sigma, mu_sigma_std.")
+                else:
+                    raise ValueError("which_to_plot must be either 'snr' or 'std_dev'.")
                 df_heatmap.loc[method, prop] = val
         self.df_heatmap = df_heatmap
 
@@ -532,10 +546,15 @@ class DataAnalysis:
         vmin = df_heatmap.min().min() if vmin is None else vmin
         if which_to_plot == 'snr':
             cbar_label = 'Signal-to-noise ratio'
-        elif which_to_plot == 'std_dev':
-            cbar_label = 'Max{standard deviation${_i}$}'
-        elif which_to_plot == 'std_dev_mean_normalized':
-            cbar_label = r'Normalized variability' #'Max{standard deviation${_i}$} / |Mean$_{entire}$|'
+            fig_name = f'heatmap_snr_{prefix}.png'
+        else:  # which_to_plot == 'std_dev'
+            if std_type == 'std_dev_max':
+                cbar_label = 'Max{standard deviation${_i}$}'
+            elif std_type == 'std_dev_mean_normalized':
+                cbar_label = r'Normalized variability' #'Max{standard deviation${_i}$} / |Mean$_{entire}$|'
+            else:  # std_type == 'std_dev_std_normalized'
+                cbar_label = r'Normalized variability$^{\mathrm{SD}}$' # max_i(sigma_i) / std_i(mu_i)
+            fig_name = f'heatmap_{std_type}_{prefix}.png'
         sns.heatmap(
             df_heatmap,
             annot=True, fmt='.2f',
@@ -555,7 +574,7 @@ class DataAnalysis:
         # reset the font size
         plt.rcParams.update({'font.size': 10})
         if save_fig:
-            plt.savefig(f'heatmap_{which_to_plot}_{prefix}.png', dpi=300, bbox_inches='tight')
+            plt.savefig(fig_name, dpi=300, bbox_inches='tight')
         else:
             plt.show()
 
