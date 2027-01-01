@@ -69,8 +69,8 @@ conda activate pycatrobin
   analysis.plot_heatmap(
       methods=methods,
       properties=properties,
-      which_to_plot='snr', # std_dev, std_dev_mean_normalized
-      snr_type='mu_sigma', # 'std_dev', 'range'
+      which_to_plot='snr', # 'std_dev' (then set std_type='std_dev_max', 'std_dev_mean_normalized', or 'std_dev_std_normalized')
+      snr_type='mu_sigma', # 'std_dev', 'range', 'mu_sigma_std'
       cmap='Reds', # 'Blues'
       vmax=5.3,
       # vmin=0.0,
